@@ -134,3 +134,12 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Local dataset mount/symlink
+data/
+/data/
+
+# Local runtime artifacts
+.omx/
+wandb/
+wandb_logs/

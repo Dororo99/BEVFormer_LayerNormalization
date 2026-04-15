@@ -7,7 +7,7 @@
 import numpy as np
 import torch
 import torch.nn as nn
-from mmcv.cnn import xavier_init
+from mmcv.cnn import xavier_init, build_norm_layer
 from mmcv.cnn.bricks.transformer import build_transformer_layer_sequence
 from mmcv.runner.base_module import BaseModule
 
@@ -46,6 +46,7 @@ class PerceptionTransformer(BaseModule):
                  use_shift=True,
                  use_can_bus=True,
                  can_bus_norm=True,
+                 can_bus_norm_cfg=dict(type='LN'),
                  use_cams_embeds=True,
                  rotate_center=[100, 100],
                  **kwargs):
@@ -61,6 +62,7 @@ class PerceptionTransformer(BaseModule):
         self.use_shift = use_shift
         self.use_can_bus = use_can_bus
         self.can_bus_norm = can_bus_norm
+        self.can_bus_norm_cfg = can_bus_norm_cfg
         self.use_cams_embeds = use_cams_embeds
 
         self.two_stage_num_proposals = two_stage_num_proposals
@@ -81,7 +83,9 @@ class PerceptionTransformer(BaseModule):
             nn.ReLU(inplace=True),
         )
         if self.can_bus_norm:
-            self.can_bus_mlp.add_module('norm', nn.LayerNorm(self.embed_dims))
+            norm_cfg = self.can_bus_norm_cfg or dict(type='LN')
+            self.can_bus_mlp.add_module(
+                'norm', build_norm_layer(norm_cfg, self.embed_dims)[1])
 
     def init_weights(self):
         """Initialize the transformer weights."""

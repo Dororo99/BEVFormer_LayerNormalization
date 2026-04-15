@@ -13,6 +13,7 @@ from .nuscnes_eval import NuScenesEval_custom
 from projects.mmdet3d_plugin.models.utils.visual import save_tensor
 from mmcv.parallel import DataContainer as DC
 import random
+from collections.abc import KeysView
 
 
 @DATASETS.register_module()
@@ -27,6 +28,38 @@ class CustomNuScenesDataset(NuScenesDataset):
         self.queue_length = queue_length
         self.overlap_test = overlap_test
         self.bev_size = bev_size
+        self._resolved_data_root = osp.realpath(self.data_root)
+        self._candidate_data_roots = [self._resolved_data_root]
+        for root in ['/data/nuscenes', '/data/datasets/nuscenes-full',
+                     '/data/datasets/nuscenes']:
+            real_root = osp.realpath(root)
+            if osp.isdir(real_root) and real_root not in self._candidate_data_roots:
+                self._candidate_data_roots.append(real_root)
+        self._legacy_path_prefixes = [
+            '/home/taewan/data',
+            '/data/nuscenes',
+            '/data/datasets/nuscenes',
+            '/data/datasets/nuscenes-full',
+        ]
+        # make dataset pickle-safe for multiprocessing contexts that use
+        # "spawn" (e.g., when external loggers start extra processes).
+        if hasattr(self, 'eval_detection_configs') and \
+                hasattr(self.eval_detection_configs, 'class_names'):
+            class_names = self.eval_detection_configs.class_names
+            if isinstance(class_names, KeysView):
+                self.eval_detection_configs.class_names = list(class_names)
+
+    def _resolve_legacy_path(self, path):
+        if osp.exists(path):
+            return path
+        for prefix in self._legacy_path_prefixes:
+            if path.startswith(prefix):
+                rel_path = path[len(prefix):].lstrip('/')
+                for root in self._candidate_data_roots:
+                    candidate = osp.join(root, rel_path)
+                    if osp.exists(candidate):
+                        return candidate
+        return path
         
     def prepare_train_data(self, index):
         """
@@ -106,7 +139,7 @@ class CustomNuScenesDataset(NuScenesDataset):
         # standard protocal modified from SECOND.Pytorch
         input_dict = dict(
             sample_idx=info['token'],
-            pts_filename=info['lidar_path'],
+            pts_filename=self._resolve_legacy_path(info['lidar_path']),
             sweeps=info['sweeps'],
             ego2global_translation=info['ego2global_translation'],
             ego2global_rotation=info['ego2global_rotation'],
@@ -124,7 +157,8 @@ class CustomNuScenesDataset(NuScenesDataset):
             lidar2cam_rts = []
             cam_intrinsics = []
             for cam_type, cam_info in info['cams'].items():
-                image_paths.append(cam_info['data_path'])
+                image_paths.append(
+                    self._resolve_legacy_path(cam_info['data_path']))
                 # obtain lidar to image transformation matrix
                 lidar2cam_r = np.linalg.inv(cam_info['sensor2lidar_rotation'])
                 lidar2cam_t = cam_info[

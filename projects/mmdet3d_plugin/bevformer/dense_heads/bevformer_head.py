@@ -2,7 +2,7 @@ import copy
 import torch
 import torch.nn as nn
 
-from mmcv.cnn import Linear, bias_init_with_prob
+from mmcv.cnn import Linear, bias_init_with_prob, build_norm_layer
 from mmcv.utils import TORCH_VERSION, digit_version
 from mmdet.core import (multi_apply, multi_apply, reduce_mean)
 from mmdet.models.utils.transformer import inverse_sigmoid
@@ -33,6 +33,7 @@ class BEVFormerHead(DETRHead):
                  transformer=None,
                  bbox_coder=None,
                  num_cls_fcs=2,
+                 head_norm_cfg=dict(type='LN'),
                  code_weights=None,
                  bev_h=30,
                  bev_w=30,
@@ -61,6 +62,7 @@ class BEVFormerHead(DETRHead):
         self.real_w = self.pc_range[3] - self.pc_range[0]
         self.real_h = self.pc_range[4] - self.pc_range[1]
         self.num_cls_fcs = num_cls_fcs - 1
+        self.head_norm_cfg = head_norm_cfg
         super(BEVFormerHead, self).__init__(
             *args, transformer=transformer, **kwargs)
         self.code_weights = nn.Parameter(torch.tensor(
@@ -71,7 +73,11 @@ class BEVFormerHead(DETRHead):
         cls_branch = []
         for _ in range(self.num_reg_fcs):
             cls_branch.append(Linear(self.embed_dims, self.embed_dims))
-            cls_branch.append(nn.LayerNorm(self.embed_dims))
+            if self.head_norm_cfg is None:
+                cls_branch.append(nn.Identity())
+            else:
+                cls_branch.append(
+                    build_norm_layer(self.head_norm_cfg, self.embed_dims)[1])
             cls_branch.append(nn.ReLU(inplace=True))
         cls_branch.append(Linear(self.embed_dims, self.cls_out_channels))
         fc_cls = nn.Sequential(*cls_branch)

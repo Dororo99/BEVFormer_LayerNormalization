@@ -8,4 +8,8 @@ from .datasets.pipelines import (
 from .models.utils import *
 from .models.opt.adamw import AdamW2
 from .bevformer import *
-from .dd3d import *
+try:
+    from .dd3d import *
+except Exception:
+    # Keep BEVFormer usable even when optional DD3D deps are absent.
+    pass
